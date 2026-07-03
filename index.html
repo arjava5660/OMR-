@@ -1,0 +1,704 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1, user-scalable=no">
+<title>OMR — Answer Sheet</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600;700&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
+<style>
+  :root{
+    --paper:#F6F3EA;
+    --paper-alt:#EFEAD9;
+    --card:#FFFDF7;
+    --ink:#221F1A;
+    --ink-soft:#736C5E;
+    --line:#DDD5C1;
+    --line-strong:#B9AF95;
+    --physics:#2A5CAA;
+    --chemistry:#2F7A4F;
+    --botany:#A8760C;
+    --zoology:#B2392F;
+    --good:#2F7A4F;
+    --warn:#B2392F;
+    --radius:3px;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;}
+  body{
+    background:var(--paper);
+    color:var(--ink);
+    font-family:'IBM Plex Sans',sans-serif;
+    min-height:100vh;
+    background-image:
+      radial-gradient(circle at 1px 1px, var(--line) 1px, transparent 1px);
+    background-size:22px 22px;
+  }
+  .mono{font-family:'IBM Plex Mono',monospace;}
+  button{font-family:inherit;cursor:pointer;}
+  input[type=text],input[type=number]{font-family:inherit;}
+
+  
+  .sheet{
+    max-width:1040px;
+    margin:28px auto 80px;
+    background:var(--card);
+    border:1.5px solid var(--ink);
+    position:relative;
+    padding:0;
+  }
+  .sheet::before,.sheet::after,.sheet .rm-tl,.sheet .rm-tr{content:"";}
+  .reg-mark{position:absolute;width:14px;height:14px;background:var(--ink);}
+  .reg-mark.tl{top:-7px;left:-7px;}
+  .reg-mark.tr{top:-7px;right:-7px;}
+  .reg-mark.bl{bottom:-7px;left:-7px;}
+  .reg-mark.br{bottom:-7px;right:-7px;}
+
+  .topbar{
+    display:flex;justify-content:space-between;align-items:center;
+    padding:16px 26px;border-bottom:1.5px solid var(--ink);
+    background:repeating-linear-gradient(135deg,var(--paper-alt),var(--paper-alt) 6px,var(--card) 6px,var(--card) 12px);
+  }
+  .brand{display:flex;flex-direction:column;gap:2px;}
+  .brand .eyebrow{font-family:'IBM Plex Mono',monospace;font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--ink-soft);}
+  .brand h1{margin:0;font-size:20px;letter-spacing:.02em;}
+  .barcode{display:flex;gap:2px;align-items:flex-end;height:26px;}
+  .barcode span{display:block;width:2px;background:var(--ink);}
+
+  .content{padding:26px;}
+
+  .field-row{margin-bottom:18px;}
+  label.field-label{display:block;font-family:'IBM Plex Mono',monospace;font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--ink-soft);margin-bottom:6px;}
+  input[type=text].big,input[type=number].big{
+    width:100%;padding:10px 12px;border:1.5px solid var(--ink);background:var(--card);
+    font-size:15px;border-radius:var(--radius);
+  }
+  input[type=text].big:focus,input[type=number].big:focus{outline:2px solid var(--physics);outline-offset:1px;}
+
+  .subject-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px;}
+  .subject-card{
+    border:1.5px solid var(--line-strong);border-left-width:6px;border-radius:var(--radius);
+    padding:12px 14px;background:var(--card);
+  }
+  .subject-card.p{border-left-color:var(--physics);}
+  .subject-card.c{border-left-color:var(--chemistry);}
+  .subject-card.b{border-left-color:var(--botany);}
+  .subject-card.z{border-left-color:var(--zoology);}
+  .subject-card .row1{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;}
+  .subject-card .row1 span{font-weight:600;}
+  .subject-card input[type=number]{width:70px;padding:6px 8px;border:1px solid var(--line-strong);border-radius:var(--radius);}
+  .subject-card.disabled{opacity:.4;}
+  .subject-card.disabled input[type=number]{pointer-events:none;background:var(--paper-alt);}
+
+  .toggle{width:20px;height:20px;border:1.5px solid var(--ink);border-radius:3px;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;background:var(--card);}
+  .toggle.on{background:var(--ink);}
+  .toggle.on::after{content:"✓";color:var(--card);font-size:13px;line-height:1;}
+
+  .setup-footer{display:flex;justify-content:space-between;align-items:center;margin-top:22px;flex-wrap:wrap;gap:12px;}
+  .total-pill{font-family:'IBM Plex Mono',monospace;font-size:13px;color:var(--ink-soft);}
+  .total-pill b{color:var(--ink);font-size:16px;}
+
+  .btn{
+    border:1.5px solid var(--ink);background:var(--ink);color:var(--paper);
+    padding:11px 22px;font-size:14px;font-weight:600;border-radius:var(--radius);
+    letter-spacing:.02em;
+  }
+  .btn:hover{opacity:.85;}
+  .btn.secondary{background:var(--card);color:var(--ink);}
+  .btn.danger{background:var(--card);color:var(--warn);border-color:var(--warn);}
+  .btn.small{padding:7px 14px;font-size:12.5px;}
+  .btn:disabled{opacity:.35;cursor:not-allowed;}
+
+  .banner{
+    border:1.5px dashed var(--ink);border-radius:var(--radius);padding:14px 16px;margin-bottom:20px;
+    display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;
+    background:var(--paper-alt);
+  }
+  .banner .txt{font-size:13.5px;}
+  .banner .txt b{display:block;font-size:14.5px;margin-bottom:2px;}
+  .banner .actions{display:flex;gap:8px;}
+
+  .hist-section{margin-top:30px;border-top:1.5px solid var(--line);padding-top:18px;}
+  .hist-section h2{font-size:13px;text-transform:uppercase;letter-spacing:.1em;font-family:'IBM Plex Mono',monospace;color:var(--ink-soft);margin:0 0 12px;}
+  .hist-item{display:flex;justify-content:space-between;align-items:center;padding:10px 0;border-bottom:1px solid var(--line);gap:10px;flex-wrap:wrap;}
+  .hist-item .meta b{display:block;font-size:14px;}
+  .hist-item .meta span{font-size:12px;color:var(--ink-soft);font-family:'IBM Plex Mono',monospace;}
+  .hist-item .actions{display:flex;gap:8px;}
+  .empty-note{font-size:13px;color:var(--ink-soft);font-style:italic;}
+
+
+  .omr-topbar{
+    position:sticky;top:0;z-index:5;
+    display:flex;justify-content:space-between;align-items:center;
+    padding:12px 26px;border-bottom:1.5px solid var(--ink);background:var(--card);
+    flex-wrap:wrap;gap:10px;
+  }
+  .omr-topbar .title b{display:block;font-size:15px;}
+  .omr-topbar .title span{font-size:11.5px;color:var(--ink-soft);font-family:'IBM Plex Mono',monospace;}
+  .timer{
+    font-family:'IBM Plex Mono',monospace;font-size:22px;font-weight:600;
+    padding:6px 14px;border:1.5px solid var(--ink);border-radius:var(--radius);letter-spacing:.03em;
+  }
+  .timer.low{color:var(--warn);border-color:var(--warn);}
+  .progress-mini{font-family:'IBM Plex Mono',monospace;font-size:12px;color:var(--ink-soft);}
+  .omr-actions{display:flex;gap:8px;}
+
+  .subject-block{margin-bottom:26px;}
+  .subject-head{
+    display:flex;align-items:center;gap:10px;padding:8px 12px;border-radius:var(--radius);
+    color:#fff;font-weight:600;font-size:13px;letter-spacing:.04em;text-transform:uppercase;margin-bottom:12px;
+  }
+  .subject-head.p{background:var(--physics);}
+  .subject-head.c{background:var(--chemistry);}
+  .subject-head.b{background:var(--botany);}
+  .subject-head.z{background:var(--zoology);}
+  .subject-head span.range{margin-left:auto;font-family:'IBM Plex Mono',monospace;font-weight:400;font-size:11.5px;opacity:.9;}
+
+  .q-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:6px 14px;}
+  .q-row{
+    display:flex;align-items:center;gap:8px;padding:6px 4px;border-bottom:1px dotted var(--line);
+  }
+  .q-num{font-family:'IBM Plex Mono',monospace;font-size:13px;width:28px;color:var(--ink-soft);flex-shrink:0;}
+  .q-row.answered .q-num{color:var(--ink);font-weight:600;}
+  .bubbles{display:flex;gap:5px;}
+  .bubble{
+    width:30px;height:30px;border-radius:50%;border:1.5px solid var(--ink-soft);
+    display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:600;
+    background:var(--card);color:var(--ink-soft);flex-shrink:0;user-select:none;
+  }
+  .bubble:active{transform:scale(.92);}
+  .bubble.selected{background:var(--ink);border-color:var(--ink);color:var(--card);}
+
+  .footer-note{font-size:11.5px;color:var(--ink-soft);text-align:center;padding:16px;font-family:'IBM Plex Mono',monospace;}
+
+  .modal-overlay{position:fixed;inset:0;background:rgba(34,31,26,.55);display:flex;align-items:center;justify-content:center;z-index:20;padding:16px;}
+  .modal{background:var(--card);border:1.5px solid var(--ink);border-radius:var(--radius);max-width:420px;width:100%;padding:22px;}
+  .modal h3{margin:0 0 14px;font-size:16px;}
+  .modal .actions{display:flex;justify-content:flex-end;gap:8px;margin-top:18px;}
+  .hidden{display:none !important;}
+
+  @media(max-width:640px){
+    .content{padding:16px;}
+    .topbar,.omr-topbar{padding:12px 16px;}
+    .q-grid{grid-template-columns:repeat(auto-fill,minmax(160px,1fr));}
+    .bubble{width:32px;height:32px;}
+  }
+</style>
+</head>
+<body>
+
+<div class="sheet" id="sheet">
+  <div class="reg-mark tl"></div><div class="reg-mark tr"></div>
+  <div class="reg-mark bl"></div><div class="reg-mark br"></div>
+
+
+  <div id="setup-screen">
+    <div class="topbar">
+      <div class="brand">
+        <span class="eyebrow">NEET Practice</span>
+        <h1>OMR Answer Sheet</h1>
+      </div>
+      <div class="barcode" id="barcode"></div>
+    </div>
+
+    <div class="content">
+      <div id="resume-banner" class="banner hidden">
+        <div class="txt">
+          <b id="resume-title"></b>
+          <span id="resume-sub"></span>
+        </div>
+        <div class="actions">
+          <button class="btn secondary small" onclick="discardSession()">Discard</button>
+          <button class="btn small" onclick="resumeTest()">Resume test</button>
+        </div>
+      </div>
+
+      <div class="field-row">
+        <label class="field-label">Test / DPP name</label>
+        <input type="text" id="testName" class="big" placeholder="e.g. Full Syllabus Test 12 — 3 Jul">
+      </div>
+
+      <div class="field-row">
+        <label class="field-label">Subjects &amp; question count</label>
+        <div class="subject-grid" id="subjectGrid"></div>
+      </div>
+
+      <div class="field-row" style="max-width:220px;">
+        <label class="field-label">Timer (minutes) — 0 = no limit, just a stopwatch</label>
+        <input type="number" id="timerMin" class="big" min="0" value="0">
+      </div>
+
+      <div class="setup-footer">
+        <div class="total-pill">Total questions: <b id="totalQ">0</b></div>
+        <button class="btn" id="startBtn" onclick="startTest()">Start test →</button>
+      </div>
+
+      <div class="hist-section">
+        <h2>Saved tests</h2>
+        <div id="historyList"></div>
+      </div>
+    </div>
+    <div class="footer-note">Answers autosave in this browser as you go — a refresh or accidental close won't lose your progress.</div>
+  </div>
+
+  <div id="omr-screen" class="hidden">
+    <div class="omr-topbar">
+      <div class="title">
+        <b id="omrTestName"></b>
+        <span id="omrProgress"></span>
+      </div>
+      <div class="timer mono" id="timerDisplay">00:00</div>
+      <div class="omr-actions">
+        <button class="btn secondary small" onclick="saveAndExit()">Save &amp; exit</button>
+        <button class="btn small" onclick="openSubmitModal()">Submit test</button>
+      </div>
+    </div>
+    <div class="content" id="omrBody"></div>
+    <div class="footer-note">Tap a bubble to mark it. Tap it again to clear.</div>
+  </div>
+</div>
+
+<div id="submitModal" class="modal-overlay hidden">
+  <div class="modal">
+    <h3>Save your answers as PDF</h3>
+    <label class="field-label">File name</label>
+    <input type="text" id="pdfName" class="big" style="margin-bottom:4px;">
+    <div style="font-size:12px;color:var(--ink-soft);margin-top:6px;">A well-organised, subject-wise answer sheet will be generated and downloaded. This test will then be moved to “Saved tests” so you can re-download it anytime.</div>
+    <div class="actions">
+      <button class="btn secondary" onclick="closeSubmitModal()">Cancel</button>
+      <button class="btn" onclick="confirmSubmit()">Download PDF</button>
+    </div>
+  </div>
+</div>
+
+<script>
+
+const SUBJECT_DEFS = [
+  {key:'physics',   label:'Physics',   cls:'p', color:'#2A5CAA'},
+  {key:'chemistry', label:'Chemistry', cls:'c', color:'#2F7A4F'},
+  {key:'botany',    label:'Botany',    cls:'b', color:'#A8760C'},
+  {key:'zoology',   label:'Zoology',   cls:'z', color:'#B2392F'},
+];
+const LS_CURRENT = 'omr_current_session';
+const LS_HISTORY = 'omr_history';
+const OPTIONS = ['A','B','C','D'];
+
+let timerHandle = null;
+
+function $(sel){return document.querySelector(sel);}
+function pad(n){return n.toString().padStart(2,'0');}
+function fmtTime(totalSeconds){
+  totalSeconds = Math.max(0, totalSeconds);
+  const h = Math.floor(totalSeconds/3600);
+  const m = Math.floor((totalSeconds%3600)/60);
+  const s = totalSeconds%60;
+  return h>0 ? `${pad(h)}:${pad(m)}:${pad(s)}` : `${pad(m)}:${pad(s)}`;
+}
+function todayStr(){
+  const d = new Date();
+  return d.toLocaleDateString('en-GB',{day:'2-digit',month:'short',year:'numeric'});
+}
+function safeFileName(s){
+  return (s||'omr-sheet').trim().replace(/[^a-z0-9\-_ ]/gi,'').replace(/\s+/g,'_') || 'omr-sheet';
+}
+
+function computeRanges(subjects){
+  let n = 1;
+  const ranges = [];
+  SUBJECT_DEFS.forEach(def=>{
+    const sub = subjects[def.key];
+    if(sub && sub.enabled && sub.count>0){
+      const start = n, end = n + sub.count - 1;
+      ranges.push({...def, start, end, count:sub.count});
+      n = end+1;
+    }
+  });
+  return ranges;
+}
+function totalFromSubjects(subjects){
+  return SUBJECT_DEFS.reduce((sum,def)=>{
+    const s = subjects[def.key];
+    return sum + (s && s.enabled ? (s.count||0) : 0);
+  },0);
+}
+
+
+
+function loadCurrent(){
+  try{ return JSON.parse(localStorage.getItem(LS_CURRENT)); }catch(e){ return null; }
+}
+function saveCurrent(session){
+  try{ localStorage.setItem(LS_CURRENT, JSON.stringify(session)); }catch(e){ console.error('save failed', e); }
+}
+function clearCurrent(){
+  localStorage.removeItem(LS_CURRENT);
+}
+function loadHistory(){
+  try{ return JSON.parse(localStorage.getItem(LS_HISTORY)) || []; }catch(e){ return []; }
+}
+function saveHistory(list){
+  try{ localStorage.setItem(LS_HISTORY, JSON.stringify(list)); }catch(e){ console.error('history save failed', e); }
+}
+
+
+let setupSubjects = {
+  physics:{enabled:true, count:45},
+  chemistry:{enabled:true, count:45},
+  botany:{enabled:true, count:45},
+  zoology:{enabled:true, count:45},
+};
+
+function renderSubjectGrid(){
+  const grid = $('#subjectGrid');
+  grid.innerHTML = SUBJECT_DEFS.map(def=>{
+    const s = setupSubjects[def.key];
+    return `
+      <div class="subject-card ${def.cls} ${s.enabled?'':'disabled'}" id="card-${def.key}">
+        <div class="row1">
+          <span>${def.label}</span>
+          <div class="toggle ${s.enabled?'on':''}" onclick="toggleSubject('${def.key}')"></div>
+        </div>
+        <label class="field-label" style="margin-bottom:4px;">Questions</label>
+        <input type="number" min="0" value="${s.count}" oninput="setSubjectCount('${def.key}', this.value)">
+      </div>`;
+  }).join('');
+  updateTotalPill();
+}
+function toggleSubject(key){
+  setupSubjects[key].enabled = !setupSubjects[key].enabled;
+  renderSubjectGrid();
+}
+function setSubjectCount(key, val){
+  setupSubjects[key].count = Math.max(0, parseInt(val)||0);
+  updateTotalPill();
+}
+function updateTotalPill(){
+  $('#totalQ').textContent = totalFromSubjects(setupSubjects);
+}
+
+function renderBarcode(){
+  const bc = $('#barcode');
+  let html = '';
+  for(let i=0;i<28;i++){
+    const w = [2,2,3][i%3];
+    const h = 10 + Math.floor(Math.random()*16);
+    html += `<span style="width:${w}px;height:${h}px;"></span>`;
+  }
+  bc.innerHTML = html;
+}
+
+function renderResumeBanner(){
+  const cur = loadCurrent();
+  const banner = $('#resume-banner');
+  if(cur && cur.status === 'in-progress'){
+    const answered = Object.values(cur.answers).filter(a=>a).length;
+    $('#resume-title').textContent = `Unfinished test: ${cur.testName}`;
+    $('#resume-sub').textContent = `${answered}/${cur.total} answered · started ${new Date(cur.startedAt).toLocaleString()}`;
+    banner.classList.remove('hidden');
+  } else {
+    banner.classList.add('hidden');
+  }
+}
+function discardSession(){
+  clearCurrent();
+  renderResumeBanner();
+}
+
+function renderHistoryList(){
+  const list = loadHistory();
+  const el = $('#historyList');
+  if(list.length===0){
+    el.innerHTML = `<div class="empty-note">Nothing saved yet — finish a test to see it here.</div>`;
+    return;
+  }
+  el.innerHTML = list.slice().reverse().map(h=>{
+    const answered = Object.values(h.answers).filter(a=>a).length;
+    return `
+      <div class="hist-item">
+        <div class="meta">
+          <b>${h.testName}</b>
+          <span>${h.date} · ${answered}/${h.total} answered · ${h.pdfName}.pdf</span>
+        </div>
+        <div class="actions">
+          <button class="btn secondary small" onclick="redownload('${h.id}')">Re-download PDF</button>
+          <button class="btn danger small" onclick="deleteHistory('${h.id}')">Delete</button>
+        </div>
+      </div>`;
+  }).join('');
+}
+function deleteHistory(id){
+  const list = loadHistory().filter(h=>h.id!==id);
+  saveHistory(list);
+  renderHistoryList();
+}
+function redownload(id){
+  const h = loadHistory().find(h=>h.id===id);
+  if(h) generatePDF(h, h.pdfName);
+}
+
+
+function startTest(){
+  const name = $('#testName').value.trim();
+  const total = totalFromSubjects(setupSubjects);
+  if(!name){ alert('Please give this test a name.'); return; }
+  if(total<=0){ alert('Enable at least one subject with a question count above 0.'); return; }
+
+  const timerMin = Math.max(0, parseInt($('#timerMin').value)||0);
+  const answers = {};
+  for(let i=1;i<=total;i++) answers[i]='';
+
+  const session = {
+    testName:name,
+    subjects: JSON.parse(JSON.stringify(setupSubjects)),
+    total,
+    timerMin,
+    startedAt: Date.now(),
+    status:'in-progress',
+    answers
+  };
+  saveCurrent(session);
+  enterOMR(session);
+}
+function resumeTest(){
+  const cur = loadCurrent();
+  if(cur) enterOMR(cur);
+}
+
+let activeSession = null;
+
+function enterOMR(session){
+  activeSession = session;
+  $('#setup-screen').classList.add('hidden');
+  $('#omr-screen').classList.remove('hidden');
+  $('#omrTestName').textContent = session.testName;
+  renderOMRBody();
+  updateProgress();
+  startTimer();
+}
+
+function renderOMRBody(){
+  const ranges = computeRanges(activeSession.subjects);
+  const body = $('#omrBody');
+  body.innerHTML = ranges.map(r=>{
+    let rows = '';
+    for(let q=r.start; q<=r.end; q++){
+      const ans = activeSession.answers[q] || '';
+      rows += `
+        <div class="q-row ${ans?'answered':''}" id="qrow-${q}">
+          <span class="q-num">${q}</span>
+          <div class="bubbles">
+            ${OPTIONS.map(opt=>`
+              <div class="bubble ${ans===opt?'selected':''}" id="bub-${q}-${opt}" onclick="selectAnswer(${q},'${opt}')">${opt}</div>
+            `).join('')}
+          </div>
+        </div>`;
+    }
+    return `
+      <div class="subject-block">
+        <div class="subject-head ${r.cls}">${r.label} <span class="range">Q${r.start}–${r.end}</span></div>
+        <div class="q-grid">${rows}</div>
+      </div>`;
+  }).join('');
+}
+
+function selectAnswer(q, opt){
+  const cur = activeSession.answers[q] || '';
+  const next = (cur===opt) ? '' : opt;
+  activeSession.answers[q] = next;
+
+  OPTIONS.forEach(o=>{
+    $(`#bub-${q}-${o}`).classList.toggle('selected', next===o);
+  });
+  $(`#qrow-${q}`).classList.toggle('answered', !!next);
+
+  saveCurrent(activeSession);
+  updateProgress();
+}
+
+function updateProgress(){
+  const answered = Object.values(activeSession.answers).filter(a=>a).length;
+  $('#omrProgress').textContent = `${answered} / ${activeSession.total} answered`;
+}
+
+function saveAndExit(){
+  saveCurrent(activeSession);
+  stopTimer();
+  $('#omr-screen').classList.add('hidden');
+  $('#setup-screen').classList.remove('hidden');
+  renderResumeBanner();
+  renderHistoryList();
+}
+
+/* ---------- timer ---------- */
+function startTimer(){
+  stopTimer();
+  tickTimer();
+  timerHandle = setInterval(tickTimer, 1000);
+}
+function stopTimer(){
+  if(timerHandle){ clearInterval(timerHandle); timerHandle=null; }
+}
+function tickTimer(){
+  const el = $('#timerDisplay');
+  const elapsed = Math.floor((Date.now()-activeSession.startedAt)/1000);
+  if(activeSession.timerMin>0){
+    const remaining = activeSession.timerMin*60 - elapsed;
+    el.textContent = fmtTime(remaining);
+    el.classList.toggle('low', remaining<=60);
+    if(remaining<=0){
+      stopTimer();
+      alert("Time's up! Submit your answers now.");
+      openSubmitModal();
+    }
+  } else {
+    el.textContent = fmtTime(elapsed);
+    el.classList.remove('low');
+  }
+}
+
+function openSubmitModal(){
+  stopTimer();
+  const defaultName = safeFileName(`${activeSession.testName}_${todayStr()}`);
+  $('#pdfName').value = defaultName;
+  $('#submitModal').classList.remove('hidden');
+}
+function closeSubmitModal(){
+  $('#submitModal').classList.add('hidden');
+  startTimer();
+}
+function confirmSubmit(){
+  const pdfName = safeFileName($('#pdfName').value);
+  const elapsed = Math.floor((Date.now()-activeSession.startedAt)/1000);
+
+  const record = {
+    id: 'h_'+Date.now(),
+    testName: activeSession.testName,
+    subjects: activeSession.subjects,
+    total: activeSession.total,
+    answers: activeSession.answers,
+    timerMin: activeSession.timerMin,
+    timeTakenSec: elapsed,
+    date: todayStr(),
+    pdfName
+  };
+
+  generatePDF(record, pdfName);
+
+  const hist = loadHistory();
+  hist.push(record);
+  saveHistory(hist);
+  clearCurrent();
+
+  $('#submitModal').classList.add('hidden');
+  $('#omr-screen').classList.add('hidden');
+  $('#setup-screen').classList.remove('hidden');
+  $('#testName').value = '';
+  renderResumeBanner();
+  renderHistoryList();
+}
+
+function hexToRgb(hex){
+  const m = hex.replace('#','');
+  return [parseInt(m.substring(0,2),16), parseInt(m.substring(2,4),16), parseInt(m.substring(4,6),16)];
+}
+
+function generatePDF(record, pdfName){
+  const { jsPDF } = window.jspdf;
+  const doc = new jsPDF({unit:'pt', format:'a4'});
+  const pageW = doc.internal.pageSize.getWidth();
+  const pageH = doc.internal.pageSize.getHeight();
+  const margin = 40;
+  let y = margin;
+
+  doc.setFont('helvetica','bold');
+  doc.setFontSize(17);
+  doc.text(record.testName, margin, y);
+  y += 20;
+
+  doc.setFont('helvetica','normal');
+  doc.setFontSize(10);
+  const answeredCount = Object.values(record.answers).filter(a=>a).length;
+  const timeStr = record.timeTakenSec ? fmtTime(record.timeTakenSec) : '—';
+  doc.setTextColor(90);
+  doc.text(`Date: ${record.date}    Total questions: ${record.total}    Answered: ${answeredCount}    Time taken: ${timeStr}`, margin, y);
+  doc.setTextColor(20);
+  y += 14;
+
+  const ranges = computeRanges(record.subjects);
+
+  ranges.forEach(r=>{
+    if(y > pageH - 100){ doc.addPage(); y = margin; }
+    y += 12;
+    const [cr,cg,cb] = hexToRgb(r.color);
+    doc.setFillColor(cr,cg,cb);
+    doc.rect(margin, y-10, pageW-2*margin, 18, 'F');
+    doc.setTextColor(255);
+    doc.setFont('helvetica','bold');
+    doc.setFontSize(11);
+    doc.text(`${r.label}  (Q${r.start}–${r.end})`, margin+8, y+3);
+    doc.setTextColor(20);
+    y += 14;
+
+    const rowsCount = Math.ceil(r.count/2);
+    const body = [];
+    for(let i=0;i<rowsCount;i++){
+      const q1 = r.start + i;
+      const q2 = q1 + rowsCount;
+      const a1 = record.answers[q1] || '—';
+      const a2 = (q2<=r.end) ? (record.answers[q2] || '—') : '';
+      body.push([q1, a1, q2<=r.end?q2:'', a2]);
+    }
+
+    doc.autoTable({
+      startY: y,
+      margin:{left:margin, right:margin},
+      head:[['Q.No','Ans','Q.No','Ans']],
+      body: body,
+      theme:'grid',
+      styles:{font:'helvetica', fontSize:9, cellPadding:3, halign:'center', lineColor:[210,204,187], lineWidth:0.5},
+      headStyles:{fillColor:[235,231,217], textColor:20, fontStyle:'bold'},
+      columnStyles:{0:{cellWidth:60},1:{cellWidth:60},2:{cellWidth:60},3:{cellWidth:60}},
+      didDrawPage: (data)=>{ y = data.cursor.y; }
+    });
+    y = doc.lastAutoTable.finalY + 16;
+  });
+
+  // summary
+  if(y > pageH - 120){ doc.addPage(); y = margin; }
+  y += 6;
+  doc.setFont('helvetica','bold');
+  doc.setFontSize(11);
+  doc.text('Summary', margin, y);
+  y += 8;
+  const summaryBody = ranges.map(r=>{
+    let ans = 0;
+    for(let q=r.start;q<=r.end;q++) if(record.answers[q]) ans++;
+    return [r.label, `${r.start}–${r.end}`, r.count, ans];
+  });
+  doc.autoTable({
+    startY:y,
+    margin:{left:margin,right:margin},
+    head:[['Subject','Range','Total','Answered']],
+    body: summaryBody,
+    theme:'grid',
+    styles:{font:'helvetica', fontSize:9.5, cellPadding:4},
+    headStyles:{fillColor:[34,31,26], textColor:255, fontStyle:'bold'},
+  });
+
+  doc.save(`${pdfName}.pdf`);
+}
+
+
+window.addEventListener('beforeunload', ()=>{
+  if(activeSession) saveCurrent(activeSession);
+});
+
+renderSubjectGrid();
+renderBarcode();
+renderResumeBanner();
+renderHistoryList();
+</script>
+</body>
+</html>
